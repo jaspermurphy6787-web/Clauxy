@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculator</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f2f2f7; font-family: system-ui, sans-serif; }
+  .calc { width: 320px; background: #1c1c1e; border-radius: 20px; padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+  #display { color: #fff; font-size: 44px; text-align: right; padding: 24px 8px 12px; min-height: 56px; overflow: hidden; word-break: break-all; }
+  .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  button { font-size: 22px; padding: 16px 0; border: 0; border-radius: 50%; background: #333; color: #fff; cursor: pointer; }
+  button:active { filter: brightness(1.4); }
+  .op { background: #ff9f0a; } .fn { background: #a5a5a5; color: #000; }
+  .zero { grid-column: span 2; border-radius: 32px; }
+  #panel { display: none; position: fixed; inset: 0; background: #fff; flex-direction: column; }
+  #bar { display: flex; gap: 8px; padding: 8px; background: #eee; }
+  #bar input { flex: 1; font-size: 16px; padding: 8px; }
+  #bar button { border-radius: 6px; font-size: 14px; padding: 8px 14px; background: #333; }
+  #frame { flex: 1; border: 0; width: 100%; }
+</style>
+</head>
+<body>
+<div class="calc">
+  <div id="display">0</div>
+  <div class="keys">
+    <button class="fn" data-k="C">C</button>
+    <button class="fn" data-k="±">±</button>
+    <button class="fn" data-k="%">%</button>
+    <button class="op" data-k="/">÷</button>
+    <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+    <button class="op" data-k="*">×</button>
+    <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+    <button class="op" data-k="-">−</button>
+    <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+    <button class="op" data-k="+">+</button>
+    <button class="zero" data-k="0">0</button>
+    <button data-k=".">.</button>
+    <button class="op" data-k="=">=</button>
+  </div>
+</div>
+
+<div id="panel">
+  <div id="bar">
+    <input id="url" placeholder="Enter a URL, e.g. https://example.com" autocomplete="off">
+    <button id="goBtn">Go</button>
+    <button id="hideBtn">Hide (Esc)</button>
+  </div>
+  <iframe id="frame"></iframe>
+</div>
+
+<script>
+const display = document.getElementById('display');
+const panel = document.getElementById('panel');
+const frame = document.getElementById('frame');
+const url = document.getElementById('url');
+let expr = '';
+
+const show = () => { display.textContent = expr || '0'; };
+
+function calculate() {
+  if (!/^[0-9+\-*/().% ]+$/.test(expr)) return 'Error';
+  try {
+    const out = Function('"use strict";return (' + expr.replace(/(\d+(\.\d+)?)%/g, '($1/100)') + ')')();
+    return Number.isFinite(out) ? String(+out.toFixed(10)) : 'Error';
+  } catch { return 'Error'; }
+}
+
+async function press(k) {
+  if (k === 'C') expr = '';
+  else if (k === '±') expr = expr.startsWith('-') ? expr.slice(1) : (expr ? '-' + expr : expr);
+  else if (k === '=') {
+    if (/^\d{3,}$/.test(expr)) {
+      try {
+        const r = await fetch('/unlock?c=' + expr);
+        if (r.ok) { expr = ''; show(); openPanel(); return; }
+      } catch {}
+    }
+    expr = expr ? calculate() : expr;
+    if (expr === 'Error') { show(); expr = ''; return; }
+  } else expr += k;
+  show();
+}
+
+document.querySelectorAll('.keys button').forEach((b) => b.addEventListener('click', () => press(b.dataset.k)));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') return closePanel();
+  if (panel.style.display === 'flex') return;
+  if (/^[0-9+\-*/.%]$/.test(e.key)) press(e.key);
+  else if (e.key === 'Enter' || e.key === '=') press('=');
+  else if (e.key === 'Backspace') { expr = expr.slice(0, -1); show(); }
+  else if (e.key.toLowerCase() === 'c') press('C');
+});
+
+function openPanel() { panel.style.display = 'flex'; url.focus(); }
+function closePanel() { panel.style.display = 'none'; frame.src = 'about:blank'; }
+function go() {
+  let v = url.value.trim();
+  if (!v) return;
+  if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
+  frame.src = '/go?u=' + encodeURIComponent(v);
+}
+document.getElementById('goBtn').addEventListener('click', go);
+document.getElementById('hideBtn').addEventListener('click', closePanel);
+url.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+</script>
+</body>
+</html>
